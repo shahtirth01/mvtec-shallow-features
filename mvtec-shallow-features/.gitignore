@@ -1,0 +1,37 @@
+# Datasets and model artifacts: never commit
+data/
+datasets/
+mvtec_ad/
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+*.xml
+checkpoints/
+lightning_logs/
+
+# Per-run outputs (anomaly maps etc.)
+runs/
+**/anomaly_maps/
+*.png
+*.jpg
+!docs/**/*.png
+
+# Secrets
+.env
+*.token
+kaggle.json
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

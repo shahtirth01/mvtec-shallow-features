@@ -1,0 +1,14 @@
+# Pinned for Kaggle (Python 3.13, torch 2.11). See docs/decisions.md.
+anomalib==1.2.0
+lightning
+omegaconf
+jsonargparse
+rich_argparse
+timm
+kornia
+einops
+FrEIA
+open_clip_torch
+scikit-learn
+# imgaug is imported by anomalib but unused: stub it in the notebook, do not install.
+# matplotlib shim needed: FigureCanvasAgg.tostring_rgb (see notebooks/).

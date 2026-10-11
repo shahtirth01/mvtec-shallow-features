@@ -1,0 +1,12 @@
+# One config per experiment. Change ONE variable relative to the baseline config.
+tag: padim_wrn50_l123_s42        # unique; appears in the results CSV
+anomalib_version: "1.2.0"
+model: padim                     # padim | patchcore
+backbone: wide_resnet50_2
+layers: [layer1, layer2, layer3] # the variable under test
+seed: 42
+dataset: mvtec_ad
+categories: all                  # or a list, e.g. [screw, toothbrush]
+patchcore:
+  coreset_sampling_ratio: 0.1
+metrics: [image_auroc, pixel_auroc, pro, image_f1, pixel_f1, accuracy]
