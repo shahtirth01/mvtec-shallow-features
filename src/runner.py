@@ -32,15 +32,30 @@ CATS = ["bottle", "cable", "capsule", "carpet", "grid", "hazelnut", "leather", "
 
 # ---- configs: every run is exactly one of these ------------------------------------------
 # Layers are always explicit (the old runner logged "None" for defaults).
+#
+# eval_batch_size is an execution parameter, not an experimental variable: PatchCore scores
+# each image independently, so it should not change the metrics. It matters for memory only:
+# anomalib builds a (batch x patches) by (coreset size) distance matrix at validation/test.
+#   l23: 32 x 784 patches x ~22k coreset  -> ~2 GiB            (fine, kept at 32 = old runs)
+#   l12: 32 x 3136 patches x ~66-123k     -> 25-46 GiB per matrix -> CUDA OOM on a 15 GiB T4
+#        (seen on Nov 3: "Tried to allocate 30.95 GiB" on grid). With 2 images it is ~2-3 GiB.
 CONFIGS = {
     "padim_wrn50_l123": dict(model="padim", backbone="wide_resnet50_2",
-                             layers=("layer1", "layer2", "layer3")),
+                             layers=("layer1", "layer2", "layer3"), eval_batch_size=32),
     "patchcore_wrn50_l23": dict(model="patchcore", backbone="wide_resnet50_2",
                                 layers=("layer2", "layer3"),
-                                coreset_sampling_ratio=0.1, num_neighbors=9),   # anomalib default
+                                coreset_sampling_ratio=0.1, num_neighbors=9,    # anomalib default
+                                eval_batch_size=32),
     "patchcore_wrn50_l12": dict(model="patchcore", backbone="wide_resnet50_2",
                                 layers=("layer1", "layer2"),
-                                coreset_sampling_ratio=0.1, num_neighbors=9),   # the probe
+                                coreset_sampling_ratio=0.1, num_neighbors=9,    # the probe
+                                eval_batch_size=2),
+    # Equivalence check only (NOT an experiment): identical to patchcore_wrn50_l23 except for
+    # eval_batch_size. Its metrics on bottle must match the committed l23 bottle row.
+    "patchcore_wrn50_l23_ebs2": dict(model="patchcore", backbone="wide_resnet50_2",
+                                     layers=("layer2", "layer3"),
+                                     coreset_sampling_ratio=0.1, num_neighbors=9,
+                                     eval_batch_size=2),
 }
 
 # Defaults read from anomalib 1.2.0 source (configure_transforms):
@@ -70,7 +85,7 @@ METRIC_COLS = ["image_AUROC", "image_F1Score", "image_Accuracy",
                "pixel_AUROC", "pixel_F1Score", "pixel_AUPRO", "pixel_PRO"]
 
 META_COLS = ["tag", "model", "backbone", "layers", "transform", "coreset_ratio", "num_neighbors",
-             "category", "seed", "sec", "anomalib", "torch", "gpu", "git"]
+             "eval_bs", "category", "seed", "sec", "anomalib", "torch", "gpu", "git"]
 FIELDS = META_COLS + METRIC_COLS
 KEY_COLS = ("tag", "model", "category", "seed", "layers", "transform")
 
@@ -161,7 +176,8 @@ def run(cfg_name, category, seed=42, transform="model_default", out=OUT):
 
     engine = model = dm = res = None
     try:
-        dm = MVTec(root=ROOT, category=category, train_batch_size=32, eval_batch_size=32,
+        dm = MVTec(root=ROOT, category=category, train_batch_size=32,
+                   eval_batch_size=cfg["eval_batch_size"],
                    num_workers=2, transform=make_transform(tf_name))
         if cfg["model"] == "padim":
             model = Padim(backbone=cfg["backbone"], layers=list(cfg["layers"]))
@@ -185,6 +201,7 @@ def run(cfg_name, category, seed=42, transform="model_default", out=OUT):
                "layers": layers_str(cfg["layers"]), "transform": tf_name,
                "coreset_ratio": cfg.get("coreset_sampling_ratio", ""),
                "num_neighbors": cfg.get("num_neighbors", ""),
+               "eval_bs": cfg["eval_batch_size"],
                "category": category, "seed": seed, "sec": sec,
                "anomalib": anomalib.__version__, "torch": torch.__version__,
                "gpu": torch.cuda.get_device_name(0), "git": _git_short()}
