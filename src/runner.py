@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import time
+import traceback
 
 from . import compat
 
@@ -41,6 +42,12 @@ CONFIGS = {
     "patchcore_wrn50_l12": dict(model="patchcore", backbone="wide_resnet50_2",
                                 layers=("layer1", "layer2"),
                                 coreset_sampling_ratio=0.1, num_neighbors=9),   # the probe
+    "patchcore_wrn50_l12_ebs4": dict(model="patchcore", backbone="wide_resnet50_2",
+                                layers=("layer1", "layer2"),
+                                coreset_sampling_ratio=0.1, num_neighbors=9, eval_batch_size=4),   # the probe
+    "patchcore_wrn50_l12_ebs3": dict(model="patchcore", backbone="wide_resnet50_2",
+                                layers=("layer1", "layer2"),
+                                coreset_sampling_ratio=0.1, num_neighbors=9, eval_batch_size=3),   # the probe
 }
 
 # Defaults read from anomalib 1.2.0 source (configure_transforms):
@@ -161,7 +168,7 @@ def run(cfg_name, category, seed=42, transform="model_default", out=OUT):
 
     engine = model = dm = res = None
     try:
-        dm = MVTec(root=ROOT, category=category, train_batch_size=32, eval_batch_size=32,
+        dm = MVTec(root=ROOT, category=category, train_batch_size=32, eval_batch_size=cfg.get("eval_batch_size", 32),
                    num_workers=2, transform=make_transform(tf_name))
         if cfg["model"] == "padim":
             model = Padim(backbone=cfg["backbone"], layers=list(cfg["layers"]))
@@ -220,6 +227,7 @@ def sweep(cfg_name, cats=CATS, seeds=(42,), transform="model_default", out=OUT):
             try:
                 run(cfg_name, c, seed=seed, transform=transform, out=out)
             except Exception as e:
+                traceback.print_exc()
                 print(f"FAILED {cfg_name} {c} seed={seed}: {repr(e)[:300]}")
                 failed.append((c, seed))
     if failed:
