@@ -27,6 +27,7 @@ from . import compat
 ROOT = "/kaggle/input/datasets/ipythonx/mvtec-ad"
 WORK = "/kaggle/working"
 OUT = f"{WORK}/results_v2.csv"
+MAPS = f"{WORK}/maps"   # raw anomaly maps (one .npz per config x seed x category)
 
 CATS = ["bottle", "cable", "capsule", "carpet", "grid", "hazelnut", "leather", "metal_nut",
         "pill", "screw", "tile", "toothbrush", "transistor", "wood", "zipper"]
@@ -152,8 +153,72 @@ def append_row(row, out=OUT):
         os.fsync(f.fileno())
 
 
+# ---- raw anomaly maps (for figures, AUPRO validation, defect-type analysis) ---------------
+def _field(b, *names):
+    """Read a field from a dict-style or attribute-style batch."""
+    for n in names:
+        if isinstance(b, dict) and n in b:
+            return b[n]
+        if not isinstance(b, dict) and hasattr(b, n):
+            return getattr(b, n)
+    return None
+
+
+def save_maps(model, dm, cfg_name, category, seed, tf_name, out_dir=MAPS):
+    """Run the fitted model over the test set and store RAW (un-normalised) maps.
+
+    Calls the torch model directly, not Engine.predict: Engine's post-processing
+    min-max-normalises AND clamps maps to [0, 1], which destroys the tails that AUPRO
+    depends on. Saved per image: path, label, image score, anomaly map (float16), GT mask
+    (uint8) and the model-input image (uint8, un-normalised) at the transformed resolution.
+    """
+    import numpy as np
+    import torch
+
+    mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+    std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+    model.to("cuda").eval()
+    paths, labels, scores, maps, masks, imgs = [], [], [], [], [], []
+    with torch.no_grad():
+        for i, b in enumerate(dm.test_dataloader()):
+            x = _field(b, "image")
+            o = model.model(x.to("cuda"))
+            if isinstance(o, dict):
+                amap = o.get("anomaly_map", o.get("anomaly_maps"))
+                sc = o.get("pred_score", o.get("pred_scores"))
+            elif hasattr(o, "anomaly_map"):
+                amap, sc = o.anomaly_map, o.pred_score
+            else:                                  # tuple: tell map and score apart by rank
+                amap = next(t for t in o if t.ndim >= 3)
+                sc = next(t for t in o if t.ndim <= 1)
+            if i == 0:
+                print("save_maps: out type", type(o).__name__, "map", tuple(amap.shape),
+                      "score", tuple(sc.shape), "image", tuple(x.shape))
+            amap = amap.detach().float().cpu()
+            if amap.ndim == 4:
+                amap = amap[:, 0]
+            m = _field(b, "mask", "gt_mask")
+            m = torch.zeros(amap.shape) if m is None else m.detach().float().cpu()
+            if m.ndim == 4:
+                m = m[:, 0]
+            paths += list(_field(b, "image_path"))
+            labels += [int(v) for v in _field(b, "label")]
+            scores += sc.detach().float().cpu().reshape(-1).tolist()
+            maps.append(amap.numpy().astype("float16"))
+            masks.append((m > 0.5).numpy().astype("uint8"))
+            imgs.append((x.cpu() * std + mean).clamp(0, 1).mul(255).round().byte().numpy())
+    os.makedirs(out_dir, exist_ok=True)
+    f = f"{out_dir}/{cfg_name}_s{seed}_{category}.npz"
+    np.savez_compressed(f, image_path=np.array(paths), label=np.array(labels),
+                        score=np.array(scores, dtype="float32"), anomaly_map=np.concatenate(maps),
+                        gt_mask=np.concatenate(masks), image=np.concatenate(imgs),
+                        tag=cfg_name, category=category, seed=seed, transform=tf_name)
+    print(f"saved maps: {f} ({os.path.getsize(f) / 1e6:.1f} MB, {len(paths)} test images)")
+    return f
+
+
 # ---- one run -----------------------------------------------------------------------------
-def run(cfg_name, category, seed=42, transform="model_default", out=OUT):
+def run(cfg_name, category, seed=42, transform="model_default", out=OUT, maps=False):
     compat.apply()
     import torch
     import anomalib
@@ -199,6 +264,12 @@ def run(cfg_name, category, seed=42, transform="model_default", out=OUT):
             row[c] = round(float(res[c]), 4) if c in res else ""
         append_row(row, out)
         print(row)
+        if maps:   # after the CSV row is safe; a failure here must not lose the metrics
+            try:
+                save_maps(model, dm, cfg_name, category, seed, tf_name)
+            except Exception:
+                traceback.print_exc()
+                print(f"MAP SAVING FAILED for {cfg_name} {category} (metrics row was kept)")
         return row
     finally:
         del engine, model, dm, res
@@ -208,7 +279,7 @@ def run(cfg_name, category, seed=42, transform="model_default", out=OUT):
         print("after cleanup:", ram())
 
 
-def sweep(cfg_name, cats=CATS, seeds=(42,), transform="model_default", out=OUT):
+def sweep(cfg_name, cats=CATS, seeds=(42,), transform="model_default", out=OUT, maps=False):
     """Run missing (config, category, seed) combinations; skip finished ones.
 
     Per project.md: restart the kernel after any failure (a failed run can leave GPU/RAM
@@ -225,7 +296,7 @@ def sweep(cfg_name, cats=CATS, seeds=(42,), transform="model_default", out=OUT):
                 print("skip (done):", key)
                 continue
             try:
-                run(cfg_name, c, seed=seed, transform=transform, out=out)
+                run(cfg_name, c, seed=seed, transform=transform, out=out, maps=maps)
             except Exception as e:
                 traceback.print_exc()
                 print(f"FAILED {cfg_name} {c} seed={seed}: {repr(e)[:300]}")
