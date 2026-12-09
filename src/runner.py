@@ -77,7 +77,7 @@ PIXEL_METRICS = {
 METRIC_COLS = ["image_AUROC", "image_F1Score", "image_Accuracy",
                "pixel_AUROC", "pixel_F1Score", "pixel_AUPRO", "pixel_PRO"]
 
-META_COLS = ["tag", "model", "backbone", "layers", "transform", "coreset_ratio", "num_neighbors",
+META_COLS = ["tag", "model", "backbone", "layers", "transform", "coreset_ratio", "num_neighbors", "eval_bs",
              "category", "seed", "sec", "anomalib", "torch", "gpu", "git"]
 FIELDS = META_COLS + METRIC_COLS
 KEY_COLS = ("tag", "model", "category", "seed", "layers", "transform")
@@ -164,12 +164,35 @@ def _field(b, *names):
     return None
 
 
+def _norm_stats(model):
+    """anomalib's min-max normalisation constants (threshold, min, max), NaN if unavailable.
+
+    Needed to re-create the normalised+clamped maps the CSV metrics were computed on:
+    normalised = clip((x - thr) / (max - min) + 0.5, 0, 1).
+    """
+    import numpy as np
+    out = {}
+    for key, thr_attr, nm_key in (("pix", "pixel_threshold", "anomaly_maps"),
+                                  ("img", "image_threshold", "pred_scores")):
+        try:
+            out[f"{key}_thr"] = np.float32(float(getattr(model, thr_attr).value))
+        except Exception:
+            out[f"{key}_thr"] = np.float32("nan")
+        for stat in ("min", "max"):
+            try:
+                out[f"{key}_{stat}"] = np.float32(float(getattr(model.normalization_metrics[nm_key], stat)))
+            except Exception:
+                out[f"{key}_{stat}"] = np.float32("nan")
+    print("norm stats:", {k: float(v) for k, v in out.items()})
+    return out
+
+
 def save_maps(model, dm, cfg_name, category, seed, tf_name, out_dir=MAPS):
     """Run the fitted model over the test set and store RAW (un-normalised) maps.
 
     Calls the torch model directly, not Engine.predict: Engine's post-processing
     min-max-normalises AND clamps maps to [0, 1], which destroys the tails that AUPRO
-    depends on. Saved per image: path, label, image score, anomaly map (float16), GT mask
+    depends on. Saved per image: path, label, image score, anomaly map (float32: ties matter for AUPRO), GT mask
     (uint8) and the model-input image (uint8, un-normalised) at the transformed resolution.
     """
     import numpy as np
@@ -204,15 +227,16 @@ def save_maps(model, dm, cfg_name, category, seed, tf_name, out_dir=MAPS):
             paths += list(_field(b, "image_path"))
             labels += [int(v) for v in _field(b, "label")]
             scores += sc.detach().float().cpu().reshape(-1).tolist()
-            maps.append(amap.numpy().astype("float16"))
+            maps.append(amap.numpy().astype("float32"))
             masks.append((m > 0.5).numpy().astype("uint8"))
             imgs.append((x.cpu() * std + mean).clamp(0, 1).mul(255).round().byte().numpy())
+    stats = _norm_stats(model)
     os.makedirs(out_dir, exist_ok=True)
     f = f"{out_dir}/{cfg_name}_s{seed}_{category}.npz"
     np.savez_compressed(f, image_path=np.array(paths), label=np.array(labels),
                         score=np.array(scores, dtype="float32"), anomaly_map=np.concatenate(maps),
                         gt_mask=np.concatenate(masks), image=np.concatenate(imgs),
-                        tag=cfg_name, category=category, seed=seed, transform=tf_name)
+                        tag=cfg_name, category=category, seed=seed, transform=tf_name, **stats)
     print(f"saved maps: {f} ({os.path.getsize(f) / 1e6:.1f} MB, {len(paths)} test images)")
     return f
 
@@ -257,6 +281,7 @@ def run(cfg_name, category, seed=42, transform="model_default", out=OUT, maps=Fa
                "layers": layers_str(cfg["layers"]), "transform": tf_name,
                "coreset_ratio": cfg.get("coreset_sampling_ratio", ""),
                "num_neighbors": cfg.get("num_neighbors", ""),
+               "eval_bs": cfg.get("eval_batch_size", 32),
                "category": category, "seed": seed, "sec": sec,
                "anomalib": anomalib.__version__, "torch": torch.__version__,
                "gpu": torch.cuda.get_device_name(0), "git": _git_short()}
