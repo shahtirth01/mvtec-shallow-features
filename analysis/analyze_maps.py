@@ -82,7 +82,13 @@ def aupro(maps, masks, fpr_limit=FPR_LIMIT, nq=20000):
     T = np.unique(np.concatenate([q, [top]]))
     fpr = 1.0 - np.searchsorted(bg, T, side="left") / bg.size
     pro = np.mean([1.0 - np.searchsorted(r, T, side="left") / r.size for r in regs], axis=0)
-    f, p = fpr[::-1], pro[::-1]                      # T ascending -> FPR descending; flip
+    return _area(fpr, pro, fpr_limit)
+
+
+def _area(fpr, pro, fpr_limit=FPR_LIMIT):
+    """Area under PRO(FPR) up to fpr_limit, / fpr_limit. Inputs are in threshold-ascending order
+    (FPR descending)."""
+    f, p = fpr[::-1], pro[::-1]
     k = f <= fpr_limit
     f_cut = np.append(f[k], fpr_limit)
     p_cut = np.append(p[k], np.interp(fpr_limit, f, p))
@@ -144,6 +150,61 @@ def deltas(rows, keys):
 
 
 # ---- 2. defect-type breakdown ---------------------------------------------------------------
+class Boot:
+    """Per-(category, config) statistics precomputed once, so one bootstrap resample of images
+    costs a few matrix products instead of re-sorting millions of pixels.
+
+    Everything is a per-image count at a FIXED threshold grid T (quantiles of the category's
+    background scores, covering FPR 0.5..1 so every resampled subset reaches FPR 0.3):
+      bg_exc[i,k]   background pixels of image i with score >= T[k]      bg_cnt[i] their total
+      reg_frac[r,k] fraction of GT region r with score >= T[k]            reg_img[r] its image
+    A resample is a weight vector w over images (bincount of drawn indices):
+      FPR[k] = (w @ bg_exc)[k] / (w @ bg_cnt);  PRO[k] = weighted mean of reg_frac over regions.
+    Pixel AUROC uses fixed-bin histograms of bg / GT pixels per image the same way."""
+
+    def __init__(self, maps, masks, K=3000, nbins=1000):
+        masks = masks.astype(bool)
+        n = len(maps)
+        bg_sorted = np.sort(maps[~masks])
+        lo = 0.5
+        q = bg_sorted[(np.linspace(lo, 1.0, K) * (bg_sorted.size - 1)).astype(np.int64)]
+        top = np.nextafter(np.float32(maps.max()), np.float32(np.inf))
+        self.T = T = np.unique(np.concatenate([q, [top]]))
+        self.edges = np.quantile(maps.ravel()[::7], np.linspace(0, 1, nbins + 1)[1:-1])
+        self.nbins = nbins
+        self.bg_exc = np.zeros((n, T.size), np.float64)
+        self.bg_cnt = np.zeros(n, np.float64)
+        self.bg_hist = np.zeros((n, nbins), np.float64)
+        self.fg_hist = np.zeros((n, nbins), np.float64)
+        reg_img, reg_frac = [], []
+        for i in range(n):
+            m, g = maps[i], masks[i]
+            bgi = np.sort(m[~g])
+            self.bg_cnt[i] = bgi.size
+            self.bg_exc[i] = bgi.size - np.searchsorted(bgi, T, side="left")
+            self.bg_hist[i] = np.bincount(np.searchsorted(self.edges, bgi), minlength=nbins)
+            if g.any():
+                self.fg_hist[i] = np.bincount(np.searchsorted(self.edges, m[g]), minlength=nbins)
+                lab, nr = ndimage.label(g, structure=np.ones((3, 3)))
+                for r in range(1, nr + 1):
+                    pr = np.sort(m[lab == r])
+                    reg_img.append(i)
+                    reg_frac.append(1.0 - np.searchsorted(pr, T, side="left") / pr.size)
+        self.reg_img = np.array(reg_img, dtype=np.int64)
+        self.reg_frac = np.array(reg_frac, dtype=np.float64).reshape(len(reg_img), T.size)
+
+    def stats(self, w):
+        """(AUPRO, pixel AUROC) for the image multiset given by integer weights w (len n)."""
+        wr = w[self.reg_img]
+        if wr.sum() == 0 or (w @ self.bg_cnt) == 0:
+            return np.nan, np.nan
+        fpr = (w @ self.bg_exc) / (w @ self.bg_cnt)
+        pro = (wr @ self.reg_frac) / wr.sum()
+        h0, h1 = w @ self.bg_hist, w @ self.fg_hist
+        pauc = float((h1 * (np.cumsum(h0) - h0 + 0.5 * h0)).sum() / (h1.sum() * h0.sum()))
+        return _area(fpr, pro), pauc
+
+
 def type_metrics(d, idx, do_pixel=True):
     lab = (d["label"][idx] == 1).astype(int)
     r = dict(img_auroc=auroc(lab, d["score"][idx]))
@@ -164,10 +225,17 @@ def per_type(data, B_img, B_pix, seed=0):
             print(f"[type] {cat}: image order differs between configs, skipped")
             continue
         good = np.where(a["label"] == 0)[0]
+        n_img = len(a["label"])
+        print(f"[type] {cat}: precomputing bootstrap statistics ...", flush=True)
+        ba, bb = Boot(a["anomaly_map"], a["gt_mask"]), Boot(b["anomaly_map"], b["gt_mask"])
         for t in sorted(set(a["dtype"]) - {"good"}):
             bad = np.where(a["dtype"] == t)[0]
             idx = np.concatenate([good, bad])
             m23, m12 = type_metrics(a, idx), type_metrics(b, idx)
+            w0 = np.bincount(idx, minlength=n_img).astype(np.float64)
+            chk = max(abs(ba.stats(w0)[0] - m23["aupro"]), abs(bb.stats(w0)[0] - m12["aupro"]))
+            if chk > 0.003:
+                print(f"[type] WARNING {cat}/{t}: histogram AUPRO differs from exact by {chk:.4f}")
             # paired bootstrap: same resampled images for both configs
             boots = {"img": [], "pix": []}
             for i in range(max(B_img, B_pix)):
@@ -175,8 +243,9 @@ def per_type(data, B_img, B_pix, seed=0):
                 if i < B_img:
                     boots["img"].append(type_metrics(b, bi, False)["img_auroc"] - type_metrics(a, bi, False)["img_auroc"])
                 if i < B_pix:
-                    x, y = type_metrics(a, bi), type_metrics(b, bi)
-                    boots["pix"].append((y["aupro"] - x["aupro"], y["pix_auroc"] - x["pix_auroc"]))
+                    w = np.bincount(bi, minlength=n_img).astype(np.float64)
+                    (pa, ua), (pb, ub) = ba.stats(w), bb.stats(w)
+                    boots["pix"].append((pb - pa, ub - ua))
             lo_hi = lambda v: (float(np.nanpercentile(v, 2.5)), float(np.nanpercentile(v, 97.5))) if len(v) else (np.nan, np.nan)
             pix = np.array(boots["pix"]) if boots["pix"] else np.zeros((0, 2))
             row = dict(category=cat, defect_type=t, n_defect=int(bad.size), n_good=int(good.size),
@@ -276,7 +345,7 @@ def selftest():
                                 tag=f"patchcore_wrn50_{cfg}", category=cat, seed=42, transform="t",
                                 pix_thr=np.float32(5.5), pix_min=np.float32(m.min()), pix_max=np.float32(m.max()),
                                 img_thr=np.float32(0), img_min=np.float32(0), img_max=np.float32(1))
-    run(tmp, tmp + "/out", [], False, 20, 5)
+    run(tmp, tmp + "/out", [], False, 50, 50)
     print("selftest OK; outputs in", tmp + "/out")
 
 
@@ -287,7 +356,7 @@ if __name__ == "__main__":
     ap.add_argument("--csvs", nargs="*", default=[])
     ap.add_argument("--anomalib", action="store_true", help="also run anomalib's AUPRO class (needs anomalib, slow)")
     ap.add_argument("--b-img", type=int, default=1000)
-    ap.add_argument("--b-pix", type=int, default=100)
+    ap.add_argument("--b-pix", type=int, default=1000)
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
