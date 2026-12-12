@@ -1,0 +1,16 @@
+tag,model,backbone,layers,transform,coreset_ratio,num_neighbors,eval_bs,category,seed,sec,anomalib,torch,gpu,git,image_AUROC,image_F1Score,image_Accuracy,pixel_AUROC,pixel_F1Score,pixel_AUPRO,pixel_PRO
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,bottle,0,1413,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,1.0,0.992,0.988,0.9859,0.7775,0.9582,0.8682
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,cable,0,1849,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9157,0.8632,0.8267,0.9677,0.6059,0.9056,0.5867
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,capsule,0,1744,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9876,0.9772,0.9621,0.9897,0.5383,0.9501,0.6812
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,carpet,0,2612,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9635,0.9371,0.906,0.9893,0.6637,0.9514,0.7115
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,grid,0,2184,1.2.0,2.11.0+cu130,Tesla T4,1fad62f,0.9808,0.9735,0.9615,0.9908,0.5129,0.9586,0.6206
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,hazelnut,0,4749,1.2.0,2.11.0+cu130,Tesla T4,1fad62f,1.0,0.9928,0.9909,0.9858,0.639,0.9526,0.8362
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,4,leather,0,1962,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9997,0.9891,0.9839,0.9941,0.5383,0.9806,0.6391
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,4,metal_nut,0,1639,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.999,0.9891,0.9826,0.9844,0.8759,0.9493,0.8648
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,pill,0,2721,1.2.0,2.11.0+cu130,Tesla T4,1fad62f,0.9509,0.9537,0.9222,0.9669,0.6877,0.9601,0.839
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,4,screw,0,3366,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9793,0.971,0.9563,0.9953,0.5182,0.9741,0.498
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,tile,0,1729,1.2.0,2.11.0+cu130,Tesla T4,1fad62f,0.9895,0.982,0.9744,0.9532,0.6814,0.8175,0.809
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,3,toothbrush,0,156,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,1.0,0.9831,0.9762,0.9869,0.5974,0.9185,0.4934
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,4,transistor,0,1389,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9525,0.9367,0.95,0.8951,0.5336,0.8077,0.6324
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,4,wood,0,1922,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9939,0.9831,0.9747,0.9561,0.5606,0.9072,0.7639
+patchcore_wrn50_l12,patchcore,wide_resnet50_2,layer1+layer2,resize256_crop224,0.1,9,4,zipper,0,2094,1.2.0,2.11.0+cu128,Tesla T4,1fad62f,0.9934,0.9873,0.9801,0.9906,0.7103,0.9695,0.7864
