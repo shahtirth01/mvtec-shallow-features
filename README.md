@@ -26,6 +26,14 @@ Means over 15 categories, anomalib 1.2.0, 224 crop (PatchCore) / 256 resize (PaD
   so compare only within this repository.
 - This is not a new method. Earlier layers helping localization is already reported in prior work.
 
+![Localization: one gain and one failure](reports/fig_success_failure.png)
+
+Top: layers 1+2 give a tighter response along a wood scratch. Bottom: on a cut transistor lead they
+respond mainly at the cut ends, while layers 2+3 cover more of the missing region. Each row shows the
+median image of its defect type by per-image pixel AUROC difference; the two types were picked after
+seeing the results. Heatmaps are scaled with each run's own anomalib normalisation, so compare the
+spatial pattern, not brightness, between columns.
+
 Rebuild the tables: `python analysis/summarize_results.py`
 
 ## Fixed setup
