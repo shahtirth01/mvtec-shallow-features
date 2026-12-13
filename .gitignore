@@ -35,3 +35,10 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# LaTeX build files
+*.aux
+*.fdb_latexmk
+*.fls
+*.out
+reports/*.log

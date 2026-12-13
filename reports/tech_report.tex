@@ -1,0 +1,169 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,graphicx,booktabs,microtype}
+\usepackage[hidelinks]{hyperref}
+\title{Layers 1+2 versus 2+3 in PatchCore on MVTec AD:\\A Localization Gain with a Defect-Specific Cost}
+\author{Tirth Amit Shah \and Rudranshi Patel \and Aryan Sanjot Jangir\\[2pt]
+\normalsize Indian Institute of Science Education and Research Bhopal}
+\date{Draft, December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We compare PatchCore built on WideResNet-50 layers 1+2 with the usual layers 2+3 on all 15 categories of
+MVTec AD, with identical preprocessing and coreset settings in anomalib 1.2.0. Layers 1+2 raise mean AUPRO
+from 0.911 to 0.931 (13 of 15 categories improve) while mean image AUROC falls from 0.988 to 0.981. The
+change is uneven: transistor loses 0.137 AUPRO and cable loses 0.074 image AUROC. An exploratory,
+single-seed analysis of five categories places the largest losses in the transistor defect types
+\texttt{cut\_lead} and \texttt{misplaced} and in \texttt{cable\_swap}. This is an empirical analysis of an
+existing method, not a new detector.
+\end{abstract}
+
+\section{Introduction}
+Memory-bank anomaly detectors compare features of a test image with features of normal images
+\cite{patchcore}. Which backbone depth supplies those features affects both detection and localization.
+Earlier layers are known to tend to favour localization and deeper layers image-level classification
+\cite{heckler23}. We ask a narrower question: when PatchCore moves from layers 2+3 to layers 1+2, where
+does it gain, where does it lose, and do the losses survive an independent check of the metric?
+
+\section{Related work}
+The PatchCore paper ablates WideResNet hierarchy levels \cite{patchcore}. It reports lower image AUROC for
+levels 1+2 than for 2+3, which we also observe. With a WideResNet-101 at $280\times280$, its supplementary
+material reports that adding level 1 to levels 2+3 raises mean PRO from 94.4 to 95.0, with transistor
+rising from 84.8 to 85.9. Heckler et al.~\cite{heckler23} sweep single layers across several extractors and
+find that the best layer differs between categories; combining layers and testing the role of defect size
+are left open there. Heckler and K\"onig~\cite{heckler24} select a layer per category using synthetic
+defects. That local features struggle with defects that violate global arrangement is also well
+known \cite{loco,efficientad}. Our contribution is a controlled two-configuration comparison with seed
+repeats, a metric check, and a breakdown by defect type.
+
+\section{Setup}
+Both PatchCore configurations use a frozen WideResNet-50 \cite{wrn}, resize to 256 and centre-crop to 224,
+keep a 10\% coreset and use 9 neighbours; only the feature layers differ. Layers 2+3 were run with three
+seeds (42, 0, 1) and layers 1+2 with two (42, 0). Seeds change the random initialisation of coreset
+selection only, so their spread is not a measure of generalisation. PaDiM \cite{padim} with layers 1+2+3
+is listed for reference (one seed); it is resized to 256 without cropping, so its field of view differs
+and it is not a controlled comparison. We use anomalib \cite{anomalib} 1.2.0 on a Tesla T4.
+
+We report image and pixel AUROC, AUPRO up to a false-positive rate of 0.3 \cite{mvtec}, and F1 and
+accuracy. The thresholds behind F1 and accuracy are fitted on the test split, so those values are
+optimistic. AUPRO is computed on the transformed (cropped) masks, not at original resolution.
+
+\paragraph{Metric check.} Connected-region metrics are sensitive to implementation \cite{aupimo}. We
+recomputed AUPRO from raw saved anomaly maps with an independent common-threshold implementation for both
+configurations on cable, tile, toothbrush, transistor and wood (seed 42). It agreed with the values logged
+by anomalib within 0.0003 in all ten cases, and min-max normalisation with clamping changed it by less than
+$10^{-6}$. Our absolute AUPRO for layers 2+3 nevertheless differs from the published PatchCore figures, and
+we have not established why. Only comparisons within this study should be relied on.
+
+\section{Results}
+\subsection{All categories}
+\begin{table}[ht]\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\input{tables/means.tex}
+\caption{Means over 15 categories and over seeds. I: image level, P: pixel level.}
+\end{table}
+
+Layers 1+2 raise AUPRO by 0.0195 on average (median $+0.029$) and pixel F1 by 0.038. Pixel AUROC is nearly
+unchanged ($-0.0015$) and image-level AUROC, F1 and accuracy fall by about 0.01. All five texture categories
+improve in AUPRO. The per-seed means of AUPRO lie within 0.9110--0.9114 for layers 2+3 and
+0.9306--0.9307 for layers 1+2, so coreset initialisation does not account for the difference.
+Table~\ref{tab:cat} shows that the mean hides two failures. Transistor loses 0.137 AUPRO; without it the
+mean gain is 0.031. Cable changes little in AUPRO but loses 0.074 image AUROC.
+
+\begin{table}[ht]\centering\small
+\input{tables/categories.tex}
+\caption{AUPRO per category and change from layers 2+3 to layers 1+2 (PC: PatchCore).}\label{tab:cat}
+\end{table}
+
+\subsection{By defect type (exploratory)}
+For five categories we evaluated each defect type against that category's good images (seed 42;
+Table~\ref{tab:types}). Intervals come from a paired bootstrap over images and exclude training variance.
+The five categories were chosen with knowledge of the category results, each type has only 8--30 defective
+images, and any grouping of types was made after seeing the numbers. These results suggest hypotheses and do
+not confirm them.
+
+The largest AUPRO losses are transistor \texttt{cut\_lead} ($-0.316$) and \texttt{misplaced} ($-0.214$) and
+\texttt{cable\_swap} ($-0.182$). Image AUROC for \texttt{misplaced} falls from 1.000 to 0.827 and for
+\texttt{cable\_swap} from 0.955 to 0.586, while \texttt{cut\_lead} stays at 1.000. Gains appear on toothbrush
+($+0.063$), wood scratches ($+0.059$) and holes ($+0.032$), and tile cracks ($+0.028$). One possible reading
+is that defects defined by the arrangement of parts need the larger receptive field of layer 3, but we have
+not tested that explanation, and defect size is confounded with defect kind in cable and transistor.
+
+\subsection{Coverage and peak location}
+Figure~\ref{fig:ex} shows the median example of one gaining and one losing type. On the cut lead, layers 1+2
+respond mainly at the cut ends, whereas layers 2+3 cover more of the region where the lead is missing. In a
+separate check on the same maps, the maximum of the layers 1+2 map was never more than 5 pixels outside the
+mask on any of the 40 defective transistor images. Together these suggest that the transistor AUPRO loss
+reflects poorer coverage of the defect rather than a response in the wrong place.
+
+The same check asked whether disagreement between the two configurations' hottest 1\% of pixels could flag
+images where the layers 1+2 maximum misses the defect. Under a rule fixed beforehand it did not: excluding
+transistor, reviewing 20\% of images by disagreement found 12 of 16 misses, against 14 for reviewing the
+lowest image scores of the single model (seed 42, defective images only).
+
+\begin{figure}[ht]\centering
+\includegraphics[width=0.92\linewidth]{fig_success_failure.png}
+\caption{Median image of two defect types by per-image pixel AUROC difference. The types were chosen after
+seeing the results. Each model's heatmap is scaled by its own normalisation, so compare spatial pattern, not
+brightness.}\label{fig:ex}
+\end{figure}
+
+\subsection{Cost}
+Layer 1 yields a $56\times56$ patch grid (3136 patches per image) against 784 for layers 2+3. A 15-category
+run took about 31{,}000\,s for layers 1+2 and about 5{,}600\,s for layers 2+3. This ratio is not a clean
+speed comparison, because layers 1+2 had to run with evaluation batches of 2--4 images to fit in GPU memory,
+against 32 for layers 2+3. We did not measure latency or memory in a controlled way.
+
+\section{Limitations}
+\begin{itemize}
+\item One dataset, one backbone, one input resolution and one detector implementation.
+\item Defect-type results use one seed and 5 of 15 categories; size and defect kind are not separated.
+\item AUPRO was not evaluated at original resolution or with the official MVTec script.
+\item The difference from published absolute AUPRO is unexplained.
+\item Layers 1+2+3 were not run, and no per-category layer selection method was compared.
+\item The layers 1+2 runs mix evaluation batch sizes. One category checked at two batch sizes gave identical
+metrics.
+\end{itemize}
+
+\section{Conclusion}
+In this setting, moving PatchCore from layers 2+3 to layers 1+2 trades a consistent localization gain for a
+small loss in image-level detection, with large losses on particular categories. A mean AUPRO improvement is
+therefore not by itself a reason to switch: the choice should be checked against the defect types that
+matter.
+
+\paragraph{Code and data.} \url{https://github.com/shahtirth01/mvtec-shallow-features} contains the runner,
+per-run CSV files and analysis scripts. Anomaly maps are regenerated with the runner and are not stored there.
+
+\paragraph{Acknowledgement.} This work began as a project for the course DSE312, Computer Vision.
+
+\begin{thebibliography}{99}\small
+\bibitem{mvtec} P. Bergmann, M. Fauser, D. Sattlegger, C. Steger. MVTec AD: A comprehensive real-world
+dataset for unsupervised anomaly detection. CVPR, 2019.
+\bibitem{loco} P. Bergmann, K. Batzner, M. Fauser, D. Sattlegger, C. Steger. Beyond dents and scratches:
+Logical constraints in unsupervised anomaly detection and localization. IJCV, 2022.
+\bibitem{patchcore} K. Roth, L. Pemula, J. Zepeda, B. Sch\"olkopf, T. Brox, P. Gehler. Towards total recall
+in industrial anomaly detection. CVPR, 2022.
+\bibitem{padim} T. Defard, A. Setkov, A. Loesch, R. Audigier. PaDiM: A patch distribution modeling framework
+for anomaly detection and localization. ICPR Workshops, 2021.
+\bibitem{anomalib} S. Akcay, D. Ameln, A. Vaidya, B. Lakshmanan, N. Ahuja, U. Genc. Anomalib: A deep learning
+library for anomaly detection. ICIP, 2022.
+\bibitem{wrn} S. Zagoruyko, N. Komodakis. Wide residual networks. BMVC, 2016.
+\bibitem{heckler23} L. Heckler, R. K\"onig, P. Bergmann. Exploring the importance of pretrained feature
+extractors for unsupervised anomaly detection and localization. CVPR Workshops, 2023.
+\bibitem{heckler24} L. Heckler, R. K\"onig. Feature selection for unsupervised anomaly detection and
+localization using synthetic defects. VISAPP, 2024.
+\bibitem{efficientad} K. Batzner, L. Heckler, R. K\"onig. EfficientAD: Accurate visual anomaly detection at
+millisecond-level latencies. WACV, 2024.
+\bibitem{aupimo} J. P. C. Bertoldo, D. Ameln, A. Vaidya, S. Ak\c{c}ay. AUPIMO: Redefining visual anomaly
+detection benchmarks with high speed and low tolerance. BMVC, 2024.
+\end{thebibliography}
+
+\appendix
+\section{Defect types}
+\begin{table}[ht]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\input{tables/types.tex}
+\caption{Per defect type, seed 42. $n$: defective images; I: image AUROC; PRO: AUPRO; $\Delta$: layers 1+2
+minus 2+3.}\label{tab:types}
+\end{table}
+\end{document}

@@ -1,5 +1,6 @@
 # src/
 
-Runner and evaluation code goes here. Move the working runner out of the Kaggle notebook into this folder so notebooks stay thin wrappers.
+`runner.py`: `CONFIGS` is the source of truth. One run = config x category x seed x transform = one CSV row.
+`sweep()` skips rows already in the `out=` file. `compat.py` holds version shims for anomalib 1.2.0.
 
-Runner contract (one call = one row in results CSV): `(model, category, seed, layers, tag)` -> metrics. Free memory and delete the checkpoint after every run.
+Use `patchcore_wrn50_l12_ebs3` or `_ebs4` for layers 1+2; the plain `patchcore_wrn50_l12` runs out of memory on a T4.
