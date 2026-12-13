@@ -2,7 +2,7 @@
 
 Layer-wise analysis of shallow vs deep features in memory-bank / distribution-based anomaly detectors (PatchCore, PaDiM) on MVTec AD, built on [anomalib](https://github.com/openvinotoolkit/anomalib).
 
-Course project for DSE312 Computer Vision, IISER Bhopal. Status: **experiments stopped (Dec 2026); short technical report in progress**.
+Course project for DSE312 Computer Vision, IISER Bhopal. Status: **experiments stopped (Dec 2026); short technical report drafted**.
 
 ## Question
 
@@ -34,7 +34,8 @@ median image of its defect type by per-image pixel AUROC difference; the two typ
 seeing the results. Heatmaps are scaled with each run's own anomalib normalisation, so compare the
 spatial pattern, not brightness, between columns.
 
-Rebuild the tables: `python analysis/summarize_results.py`
+Full notes, caveats and negative results: [docs/findings.md](docs/findings.md).
+Report: [reports/tech_report.pdf](reports/tech_report.pdf).
 
 ## Fixed setup
 
@@ -55,21 +56,58 @@ src/        runner (configs live in runner.py)
 analysis/   table rebuild, anomaly-map analysis, figure, warning pilot
 results/    small CSVs only
 reports/    report and figures
-docs/       decisions.md (decisions + authorship), workflow.md (git rules)
+docs/       findings.md, decisions.md (decisions + authorship), workflow.md (git rules)
 ```
 
 ## Reproducing
 
-On a Kaggle T4 with MVTec AD attached and `anomalib==1.2.0` installed, from the repo root:
+### 1. Numbers, tables and report (no GPU, from the committed CSVs)
 
-```python
-from src import runner
-runner.sweep("patchcore_wrn50_l23", seeds=(42,), out="/kaggle/working/l23.csv")
-runner.sweep("patchcore_wrn50_l12_ebs3", seeds=(42,), out="/kaggle/working/l12.csv")
+```bash
+python analysis/summarize_results.py     # means and per-category deltas, standard library only
+python reports/make_tables.py            # rewrites reports/tables/ and prints the numbers quoted in the text
+cd reports && latexmk -pdf tech_report.tex
 ```
 
-Add `maps=True` to save the raw anomaly maps (about 30 MB per category), then run
-`python analysis/analyze_maps.py --maps <folder> --out <dir>`.
+### 2. Experiments (Kaggle, T4)
+
+Attach the MVTec AD dataset `ipythonx/mvtec-ad` (the path is `ROOT` in `src/runner.py`). Then:
+
+```python
+%cd /kaggle/working
+!git clone https://github.com/shahtirth01/mvtec-shallow-features.git
+%cd mvtec-shallow-features
+!pip install -q -r requirements.txt
+import os; os.environ["TQDM_DISABLE"] = "1"
+from src import runner
+```
+
+`src/compat.py` applies the `imgaug` stub and the matplotlib shim automatically.
+Each line below is one run of the study. Run one per session; `sweep` resumes from its `out` file.
+
+```python
+W = "/kaggle/working/"
+runner.sweep("padim_wrn50_l123",         seeds=(42,), out=W+"padim_wrn50_l123_seed42_v2.csv")   # ~2 h
+runner.sweep("patchcore_wrn50_l23",      seeds=(42,), out=W+"patchcore_wrn50_l23_seed42.csv")   # ~1.6 h; also seeds 0, 1
+runner.sweep("patchcore_wrn50_l12_ebs3", seeds=(42,), out=W+"patchcore_wrn50_l12_seed42.csv")   # ~9 h; also seed 0
+```
+
+The layers 1+2 run is longer than is practical in one session: pass `cats=[...]` and split it into chunks.
+Copy the CSVs into `results/` and rebuild as in step 1.
+
+The committed layers 1+2 rows used eval batch sizes 2 to 4 (column `eval_bs`), so their `tag` differs
+from a rerun with `_ebs3`. Where each row's code lives is listed in [docs/findings.md](docs/findings.md#provenance).
+
+### 3. Map analyses (defect types, AUPRO check, figure, warning pilot)
+
+Run both configs with `maps=True` on cable, tile, toothbrush, transistor and wood, seed 42
+(about 30 MB per file, in `/kaggle/working/maps`), then with numpy, scipy and matplotlib:
+
+```bash
+python analysis/analyze_maps.py --maps <folder> --out <dir>
+python analysis/make_figure.py  --maps <folder>
+python analysis/warn_pilot.py   --maps <folder> --out <dir>
+```
 
 Datasets, checkpoints and maps are never committed.
 

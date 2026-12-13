@@ -32,3 +32,4 @@ Open items:
 - Proposed predictions for option B, to be agreed and committed BEFORE any run: (1) metal_nut/flip and pill/pill_type: l12 does not gain over l23; (2) bottle: l12 gain larger on broken_small than on broken_large; (3) if neither holds, drop the structural-vs-local story.
 - 2026-12-12: Stop new runs (option A): write a short technical report from the 15-category results and the 5-category defect-type analysis, labelled exploratory. Reason: more runs would at best support a workshop-level analysis paper.
 - 2026-12-12: Warning pilot (does l12/l23 heatmap disagreement flag a wrong hotspot?) stopped by its own rule: 12 of 16 misses caught vs 14 for low image score (results/warn_pilot/).
+- 2026-12-13: Repo cleanup: removed the unused config template and notebooks placeholder; added docs/findings.md and full reproduction steps; tagged run/l12-ebs2 and archive/runner-notebook, then removed finished branches.

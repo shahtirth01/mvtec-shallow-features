@@ -17,6 +17,7 @@ runs/
 *.png
 *.jpg
 !docs/**/*.png
+!reports/*.png
 
 # Secrets
 .env

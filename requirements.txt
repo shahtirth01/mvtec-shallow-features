@@ -1,8 +1,8 @@
 # Pinned for Kaggle (Python 3.13, torch 2.11). See docs/decisions.md.
 anomalib==1.2.0
-lightning
+lightning>=2.2,<2.6
 omegaconf
-jsonargparse
+jsonargparse[signatures]
 rich_argparse
 timm
 kornia
@@ -10,5 +10,5 @@ einops
 FrEIA
 open_clip_torch
 scikit-learn
-# imgaug is imported by anomalib but unused: stub it in the notebook, do not install.
-# matplotlib shim needed: FigureCanvasAgg.tostring_rgb (see notebooks/).
+# imgaug is imported by anomalib but unused: src/compat.py stubs it, do not install.
+# The matplotlib tostring_rgb shim is also in src/compat.py.
