@@ -76,5 +76,5 @@ The `git` column of each CSV names the code that produced the row.
 |---|---|---|
 | `83de37d` | PaDiM `_v2`, l23 seed 42 | history of `main` |
 | `1fad62f` | l23 seeds 0 and 1, l12 seed 0, part of l12 seed 42 | history of `main` |
-| `bd1a4a0` | l12 seed 42 rows with `eval_bs` 2 | tag `run/l12-ebs2` |
-| `21a61ef` | first notebook, source of the older PaDiM run (inferred from its CSV format) | tag `archive/runner-notebook` |
+| `bd1a4a0` | l12 seed 42 rows with `eval_bs` 2 | history of `main` (ours-merge, no file changes) |
+| `21a61ef` | first notebook, source of the older PaDiM run (inferred from its CSV format) | history of `main` (ours-merge, no file changes) |
