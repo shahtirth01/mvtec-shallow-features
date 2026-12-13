@@ -113,4 +113,10 @@ Datasets, checkpoints and maps are never committed.
 
 ## Team
 
-Tirth Amit Shah, Rudranshi Patel, Aryan Sanjot Jangir. Author order and responsibilities: `docs/decisions.md`.
+Tirth Amit Shah (author), Rudranshi Patel and Aryan Sanjot Jangir (co-authors).
+
+## License
+
+Code: [MIT](LICENSE). The MVTec AD images shown in `reports/` (the figure and the report PDF) are not
+covered by it: the dataset is licensed
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) by MVTec (non-commercial use).

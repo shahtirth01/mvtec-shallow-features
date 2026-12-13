@@ -2,21 +2,13 @@
 
 Add new decisions at the bottom of the log. Keep entries short: date, decision, reason.
 
-## Authorship (agree in writing, revisit in December)
+## Authorship (final, 2026-12-13)
 
-Authorship follows contribution, not repo ownership. Proposed order is a **draft**; all three members must agree before it is final.
-
-| Member | Roll no. | Responsibilities (draft) | Proposed position |
+| Position | Member | Roll no. | Role |
 |---|---|---|---|
-| Tirth Amit Shah | 24306 | TBD | 1 (draft) |
-| Rudranshi Patel | 24282 | TBD | TBD |
-| Aryan Sanjot Jangir | 24063 | TBD | TBD |
-
-Open items:
-- [ ] Assign responsibilities (pipeline/infra, method/research, evaluation/communication) to names
-- [ ] Confirm order with all members
-- [ ] Ask the prof whether they expect co-authorship or an acknowledgement
-- [ ] Re-check order in December against actual contributions
+| 1 | Tirth Amit Shah | 24306 | Author |
+| 2 | Rudranshi Patel | 24282 | Co-author |
+| 3 | Aryan Sanjot Jangir | 24063 | Co-author |
 
 ## Decision log
 
@@ -33,3 +25,4 @@ Open items:
 - 2026-12-12: Stop new runs (option A): write a short technical report from the 15-category results and the 5-category defect-type analysis, labelled exploratory. Reason: more runs would at best support a workshop-level analysis paper.
 - 2026-12-12: Warning pilot (does l12/l23 heatmap disagreement flag a wrong hotspot?) stopped by its own rule: 12 of 16 misses caught vs 14 for low image score (results/warn_pilot/).
 - 2026-12-13: Repo cleanup: removed the unused config template and notebooks placeholder; added docs/findings.md and full reproduction steps; kept the unmerged code commits bd1a4a0 and 21a61ef in main history with `git merge -s ours`, so finished branches can be deleted.
+- 2026-12-13: Authorship final: Tirth first author; Rudranshi Patel and Aryan Sanjot Jangir co-authors. Code released under the MIT License (LICENSE).
